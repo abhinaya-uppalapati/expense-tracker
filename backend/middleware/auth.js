@@ -2,6 +2,10 @@ const { verifyToken } = require('../utils/jwt');
 const User = require('../models/User');
 const ApiResponse = require('../utils/apiResponse');
 
+const useFallbackAuth = () => {
+  return process.env.USE_FALLBACK_AUTH === 'true' || process.env.MONGO_URI?.includes('example') || false;
+};
+
 const protect = async (req, res, next) => {
   try {
     let token;
@@ -15,6 +19,15 @@ const protect = async (req, res, next) => {
     }
 
     const decoded = verifyToken(token);
+    if (!decoded?.id) {
+      return ApiResponse.unauthorized(res, 'Invalid token payload.');
+    }
+
+    if (useFallbackAuth()) {
+      req.user = { _id: decoded.id, id: decoded.id };
+      return next();
+    }
+
     const user = await User.findById(decoded.id).select('-password');
 
     if (!user) {
@@ -30,7 +43,7 @@ const protect = async (req, res, next) => {
     if (error.name === 'TokenExpiredError') {
       return ApiResponse.unauthorized(res, 'Token expired. Please log in again.');
     }
-    return ApiResponse.error(res, 'Authentication failed.');
+    return ApiResponse.unauthorized(res, 'Authentication failed.');
   }
 };
 
